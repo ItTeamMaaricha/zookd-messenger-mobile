@@ -1,55 +1,113 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
-import { apiClient } from '../_layout';
-import { Conversation } from '@messenger/shared';
+import React, { useState, useMemo } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { apiClient } from '../../lib/app-services';
+import { useAuth } from '../../lib/app-context';
+import { Conversation, ConversationType, ThemePalette } from '@messenger/shared';
+import { useMobileTheme } from '../../lib/theme';
 
 export default function ArchivedScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const { user } = useAuth();
   const router = useRouter();
+  const { palette } = useMobileTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
 
-  useEffect(() => {
-    apiClient.getConversations(true).then((res) => {
+  const loadArchived = async () => {
+    try {
+      const res = await apiClient.getConversations(true);
       if (res.success && res.data) {
         setConversations(res.data);
       }
-    });
-  }, []);
+    } catch {}
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadArchived();
+    }, [])
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadArchived();
+    setRefreshing(false);
+  };
+
+  const handleUnarchive = async (convId: string) => {
+    try {
+      await apiClient.unarchiveConversation(convId);
+      setConversations((prev) => prev.filter((c) => c.id !== convId));
+    } catch {}
+  };
 
   return (
     <View style={styles.container}>
       <FlatList
         data={conversations}
         keyExtractor={(item) => item.id}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={palette.primaryColor.primary}
+          />
+        }
         ListEmptyComponent={
           <View style={styles.empty}>
             <Text style={styles.emptyText}>No archived chats</Text>
           </View>
         }
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.item}
-            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })}
-          >
-            <Text style={styles.title}>{item.name || 'Private Chat'}</Text>
-          </TouchableOpacity>
-        )}
+        renderItem={({ item }) => {
+          const isGroup = item.type === ConversationType.GROUP;
+          const other = item.participants.find((p) => p.userId !== user?.id);
+          const label = isGroup ? item.name : other?.user?.profile?.displayName || 'Private Chat';
+          return (
+            <View style={styles.item}>
+              <TouchableOpacity
+                style={{ flex: 1 }}
+                onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })}
+              >
+                <Text style={styles.title}>{label}</Text>
+                <Text style={styles.subtitle}>{isGroup ? 'Group chat' : 'Private chat'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.unarchiveBtn} onPress={() => handleUnarchive(item.id)}>
+                <Text style={[styles.unarchiveText, { color: palette.primaryColor.primary }]}>
+                  Unarchive
+                </Text>
+              </TouchableOpacity>
+            </View>
+          );
+        }}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111b21', padding: 16 },
-  empty: { padding: 40, alignItems: 'center' },
-  emptyText: { color: '#8696a0', fontSize: 14 },
-  item: {
-    padding: 16,
-    backgroundColor: '#1f2c34',
-    borderRadius: 12,
-    borderWidth: 0.5,
-    borderColor: '#222e35',
-    marginBottom: 8,
-  },
-  title: { color: '#e9edef', fontWeight: '500', fontSize: 15 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: palette.bgPanel, padding: 16 },
+    empty: { padding: 40, alignItems: 'center' },
+    emptyText: { color: palette.textSecondary, fontSize: 14 },
+    item: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 16,
+      backgroundColor: palette.bgHeader,
+      borderRadius: 12,
+      borderWidth: 0.5,
+      borderColor: palette.border,
+      marginBottom: 8,
+    },
+    title: { color: palette.textPrimary, fontWeight: '500', fontSize: 15 },
+    subtitle: { color: palette.textSecondary, fontSize: 12, marginTop: 2 },
+    unarchiveBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: palette.bgInput,
+      marginLeft: 10,
+    },
+    unarchiveText: { fontSize: 12, fontWeight: '600' },
+  });

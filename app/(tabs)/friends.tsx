@@ -8,6 +8,7 @@ import {
   TextInput,
   RefreshControl,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { apiClient, socketManager } from '../../lib/app-services';
@@ -27,6 +28,8 @@ export default function FriendsScreen() {
   const [maxLimit, setMaxLimit] = useState<number>(user?.maxFriends ?? MAX_FRIENDS_LIMIT);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const router = useRouter();
   const { startOutgoingCall } = useMobileCall();
@@ -56,7 +59,9 @@ export default function FriendsScreen() {
       if (outRes.success && outRes.data) {
         setOutgoing(outRes.data);
       }
-    } catch {}
+    } catch {} finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -99,6 +104,7 @@ export default function FriendsScreen() {
 
   const handleSearch = async () => {
     if (!searchQuery.trim()) return;
+    setSearching(true);
     try {
       const res = await apiClient.searchUsers(searchQuery.trim());
       if (res.success && res.data) {
@@ -106,6 +112,8 @@ export default function FriendsScreen() {
       }
     } catch (err: any) {
       showAlert('Search Error', err.message);
+    } finally {
+      setSearching(false);
     }
   };
 
@@ -242,8 +250,12 @@ export default function FriendsScreen() {
           onChangeText={setSearchQuery}
           onSubmitEditing={handleSearch}
         />
-        <TouchableOpacity style={styles.searchButton} onPress={handleSearch}>
-          <Text style={styles.searchButtonText}>Search</Text>
+        <TouchableOpacity style={styles.searchButton} onPress={handleSearch} disabled={searching}>
+          {searching ? (
+            <ActivityIndicator size="small" color="#ffffff" />
+          ) : (
+            <Text style={styles.searchButtonText}>Search</Text>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -386,10 +398,25 @@ export default function FriendsScreen() {
       {/* Friends List */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>MY CONTACTS ({friends.length})</Text>
+        {loading && friends.length === 0 ? (
+          <View style={{ paddingVertical: 36, alignItems: 'center' }}>
+            <ActivityIndicator size="large" color={palette.primaryColor.primary} />
+            <Text style={{ color: palette.textSecondary, fontSize: 13, marginTop: 10 }}>
+              Loading contacts...
+            </Text>
+          </View>
+        ) : null}
         <FlatList
           data={friends}
           scrollEnabled={false}
           keyExtractor={(item) => item.id}
+          ListEmptyComponent={
+            !loading ? (
+              <Text style={{ color: palette.textSecondary, fontSize: 13, paddingVertical: 16 }}>
+                No contacts yet. Search by name, @username, phone number, or user ID above.
+              </Text>
+            ) : null
+          }
           renderItem={({ item }) => (
             <View style={styles.friendItem}>
               <View style={styles.friendInfo}>

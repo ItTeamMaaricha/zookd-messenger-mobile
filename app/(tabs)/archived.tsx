@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, ActivityIndicator } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { apiClient } from '../../lib/app-services';
 import { useAuth } from '../../lib/app-context';
@@ -8,6 +8,7 @@ import { useMobileTheme } from '../../lib/theme';
 
 export default function ArchivedScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const { user } = useAuth();
   const router = useRouter();
@@ -20,7 +21,9 @@ export default function ArchivedScreen() {
       if (res.success && res.data) {
         setConversations(res.data);
       }
-    } catch {}
+    } catch {} finally {
+      setLoading(false);
+    }
   };
 
   useFocusEffect(
@@ -55,9 +58,16 @@ export default function ArchivedScreen() {
           />
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>No archived chats</Text>
-          </View>
+          loading && conversations.length === 0 ? (
+            <View style={styles.empty}>
+              <ActivityIndicator size="large" color={palette.primaryColor.primary} />
+              <Text style={[styles.emptyText, { marginTop: 10 }]}>Loading archived chats...</Text>
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyText}>No archived chats</Text>
+            </View>
+          )
         }
         renderItem={({ item }) => {
           const isGroup = item.type === ConversationType.GROUP;

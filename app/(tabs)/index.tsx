@@ -35,6 +35,7 @@ import {
 import { useMobileTheme } from '../../lib/theme';
 import { mobileE2ee } from '../../lib/e2eeMobile';
 import { useMobileCall } from '../../lib/call-manager';
+import { ChatListSkeleton } from '../../components/LoadingSkeleton';
 
 export default function ChatsScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -437,10 +438,7 @@ export default function ChatsScreen() {
         }
         ListEmptyComponent={
           loading && conversations.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <ActivityIndicator size="large" color={palette.primaryColor.primary} />
-              <Text style={[styles.emptySubtitle, { marginTop: 12 }]}>Loading chats...</Text>
-            </View>
+            <ChatListSkeleton palette={palette} />
           ) : (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyTitle}>No chats yet</Text>

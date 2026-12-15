@@ -5,6 +5,7 @@ import { apiClient } from '../../lib/app-services';
 import { useAuth } from '../../lib/app-context';
 import { Conversation, ConversationType, ThemePalette } from '@messenger/shared';
 import { useMobileTheme } from '../../lib/theme';
+import { ChatListSkeleton } from '../../components/LoadingSkeleton';
 
 export default function ArchivedScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -59,10 +60,7 @@ export default function ArchivedScreen() {
         }
         ListEmptyComponent={
           loading && conversations.length === 0 ? (
-            <View style={styles.empty}>
-              <ActivityIndicator size="large" color={palette.primaryColor.primary} />
-              <Text style={[styles.emptyText, { marginTop: 10 }]}>Loading archived chats...</Text>
-            </View>
+            <ChatListSkeleton palette={palette} count={4} />
           ) : (
             <View style={styles.empty}>
               <Text style={styles.emptyText}>No archived chats</Text>

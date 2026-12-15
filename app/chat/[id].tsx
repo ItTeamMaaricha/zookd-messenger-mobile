@@ -77,6 +77,7 @@ import { mobileE2ee, MobilePickedFile } from '../../lib/e2eeMobile';
 import { useMobileTheme } from '../../lib/theme';
 import { MediaViewerModal, MobileViewerMediaItem } from '../../components/MediaViewerModal';
 import { useMobileCall } from '../../lib/call-manager';
+import { ChatMessagesSkeleton } from '../../components/LoadingSkeleton';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉'];
 
@@ -1956,12 +1957,7 @@ export default function ChatScreen() {
 
       {/* Messages List */}
       {loading && messages.length === 0 ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <ActivityIndicator size="large" color={palette.primaryColor.primary} />
-          <Text style={{ color: palette.textSecondary, fontSize: 13, marginTop: 12 }}>
-            Loading messages...
-          </Text>
-        </View>
+        <ChatMessagesSkeleton palette={palette} />
       ) : (
       <FlatList
         data={filteredMessages}

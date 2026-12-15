@@ -18,6 +18,7 @@ import { Phone, UserMinus } from 'lucide-react-native';
 import { useMobileTheme } from '../../lib/theme';
 import { showAlert } from '../../lib/alert';
 import { useMobileCall } from '../../lib/call-manager';
+import { AnimatedLoadingDots, ContactListSkeleton } from '../../components/LoadingSkeleton';
 
 export default function FriendsScreen() {
   const [friends, setFriends] = useState<Friendship[]>([]);
@@ -252,7 +253,7 @@ export default function FriendsScreen() {
         />
         <TouchableOpacity style={styles.searchButton} onPress={handleSearch} disabled={searching}>
           {searching ? (
-            <ActivityIndicator size="small" color="#ffffff" />
+            <AnimatedLoadingDots color="#ffffff" size={5} />
           ) : (
             <Text style={styles.searchButtonText}>Search</Text>
           )}
@@ -399,12 +400,7 @@ export default function FriendsScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>MY CONTACTS ({friends.length})</Text>
         {loading && friends.length === 0 ? (
-          <View style={{ paddingVertical: 36, alignItems: 'center' }}>
-            <ActivityIndicator size="large" color={palette.primaryColor.primary} />
-            <Text style={{ color: palette.textSecondary, fontSize: 13, marginTop: 10 }}>
-              Loading contacts...
-            </Text>
-          </View>
+          <ContactListSkeleton palette={palette} label="Loading contacts..." />
         ) : null}
         <FlatList
           data={friends}

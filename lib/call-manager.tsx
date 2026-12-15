@@ -425,9 +425,32 @@ export const MobileCallProvider: React.FC<{ user: User | null; children: React.R
         setWebrtcState(state);
         if (state === 'connected') {
           markConnected();
-        } else if (state === 'failed' || state === 'disconnected') {
+        } else if (state === 'disconnected') {
           setNetworkStatus('reconnecting');
           setActiveCall((prev) => (prev ? { ...prev, status: 'RECONNECTING' } : prev));
+        } else if (state === 'failed') {
+          setNetworkStatus('reconnecting');
+          setActiveCall((prev) => (prev ? { ...prev, status: 'RECONNECTING' } : prev));
+          setCallNotice('Audio connection failed — retrying network path...');
+          if (activeCallRef.current?.direction === 'outgoing' && targetUserId) {
+            void (async () => {
+              try {
+                const offer = await pc.createOffer({ iceRestart: true });
+                await pc.setLocalDescription(offer);
+                socketManager.sendCallOffer(callId, targetUserId, offer);
+              } catch {}
+            })();
+          }
+        }
+      };
+
+      (pc as any).oniceconnectionstatechange = () => {
+        const iceState = (pc as any).iceConnectionState || 'unknown';
+        if (iceState === 'connected' || iceState === 'completed') {
+          markConnected();
+        } else if (iceState === 'failed') {
+          setNetworkStatus('reconnecting');
+          setCallNotice('NAT/Firewall blocked direct audio — retrying...');
         }
       };
 
@@ -620,6 +643,43 @@ export const MobileCallProvider: React.FC<{ user: User | null; children: React.R
     return () => sub.remove();
   }, [user?.id, reconcileWithServer]);
 
+  // Periodic handshake & state reconciliation while P2P call is negotiating (OUTGOING/RINGING/CONNECTING)
+  const pendingCallStatus = activeCall?.status;
+  const pendingCallId = activeCall?.callId;
+  const pendingCallMode = activeCall?.callMode;
+  useEffect(() => {
+    if (
+      !user?.id ||
+      !pendingCallId ||
+      pendingCallMode !== CallMode.P2P ||
+      (pendingCallStatus !== 'OUTGOING' &&
+        pendingCallStatus !== 'RINGING' &&
+        pendingCallStatus !== 'CONNECTING')
+    ) {
+      return;
+    }
+    const startedAt = Date.now();
+    const interval = setInterval(() => {
+      const cur = activeCallRef.current;
+      if (!cur || cur.callId !== pendingCallId) return;
+      void reconcileWithServer();
+      if (
+        cur.direction === 'incoming' &&
+        cur.status === 'CONNECTING' &&
+        !pcRef.current?.remoteDescription &&
+        cur.recipientId
+      ) {
+        socketManager.sendCallAccept(cur.callId, cur.recipientId);
+      }
+      if (cur.status === 'CONNECTING' && Date.now() - startedAt > 16000) {
+        setCallNotice(
+          'Audio is taking longer than expected — check network/NAT or configure TURN relay.'
+        );
+      }
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [user?.id, pendingCallId, pendingCallMode, pendingCallStatus, reconcileWithServer]);
+
   // Global singleton socket listeners for calling (persisted across screen changes & minimization)
   useEffect(() => {
     if (!user?.id) {
@@ -733,7 +793,6 @@ export const MobileCallProvider: React.FC<{ user: User | null; children: React.R
             }
             pendingIceRef.current = [];
           }
-          markConnected();
         } catch (err: any) {
           setCallNotice(err?.message || 'Failed to answer audio offer');
         }
@@ -936,6 +995,8 @@ export const MobileCallProvider: React.FC<{ user: User | null; children: React.R
           setCallNotice(response.message || 'This call is no longer available');
           return;
         }
+        // Redundant socket accept in case caller missed or reconnected during REST accept
+        socketManager.sendCallAccept(callId, resolvedRecipientId);
         const buffered = pendingOfferRef.current;
         if (buffered && buffered.callId === callId) {
           pendingOfferRef.current = null;
@@ -951,7 +1012,6 @@ export const MobileCallProvider: React.FC<{ user: User | null; children: React.R
               }
               pendingIceRef.current = [];
             }
-            markConnected();
           } catch {}
         }
       } else if (direction === 'outgoing' && resolvedRecipientId) {
